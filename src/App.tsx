@@ -33,7 +33,9 @@ import { planillaRepository } from './data/repository';
 import { RenderedPlanillaImage, renderPlanillaImage } from './export/planillaImageRenderer';
 import { downloadPngBlob, sharePngImage } from './export/shareHelper';
 import {
+  AfternoonScheduleMode,
   AppTab,
+  DefaultRowTemplate,
   DropdownListsState,
   ExportFontSizeOption,
   ExportPreferencesState,
@@ -41,6 +43,7 @@ import {
   PlanillaEntity,
   PlanillaRowEntity,
   PlanillaWithRows,
+  resolveAfternoonDefaultTime,
   RowField,
   TableStyleConfig,
 } from './types/planilla';
@@ -56,14 +59,20 @@ function buildShareCaption(planilla: PlanillaEntity): string {
 
 export default function App() {
   const initialSettings = useMemo(() => preferences.loadAll(), []);
+  const initialAfternoonTime = useMemo(
+    () => resolveAfternoonDefaultTime(initialSettings.afternoonScheduleMode),
+    [initialSettings.afternoonScheduleMode],
+  );
   const initialLoad = useMemo(
     () =>
       planillaRepository.loadAllWithSeed(
         initialSettings.defaultGroupName,
         initialSettings.defaultStyleId,
         initialSettings.defaultShowTitleBanner,
+        initialAfternoonTime,
+        initialSettings.customDefaultRows,
       ),
-    [initialSettings],
+    [initialSettings, initialAfternoonTime],
   );
 
   const [currentTab, setCurrentTab] = useState<AppTab>('editor');
@@ -102,6 +111,17 @@ export default function App() {
     fontSize: getExportFontSize(initialSettings.fontSizeId),
     footerNote: initialSettings.footerNote,
   });
+
+  const [afternoonScheduleMode, setAfternoonScheduleMode] = useState<AfternoonScheduleMode>(
+    initialSettings.afternoonScheduleMode,
+  );
+  const [customDefaultRows, setCustomDefaultRows] = useState<DefaultRowTemplate[] | null>(
+    initialSettings.customDefaultRows,
+  );
+  const resolvedAfternoonTime = useMemo(
+    () => resolveAfternoonDefaultTime(afternoonScheduleMode),
+    [afternoonScheduleMode],
+  );
 
   const [shareMessageDraft, setShareMessageDraft] = useState(
     activePlanilla ? buildShareCaption(activePlanilla.planilla) : '',
@@ -229,6 +249,15 @@ export default function App() {
     }
   }, []);
 
+  const saveRowPreferencesFromRows = useCallback((rows: PlanillaRowEntity[]) => {
+    const template: DefaultRowTemplate[] = sortRows(rows).map((r) => ({
+      day: r.day.toUpperCase(),
+      time: r.time,
+    }));
+    const saved = preferences.saveCustomDefaultRows(template);
+    setCustomDefaultRows(saved);
+  }, []);
+
   const persistRowsUnsortedNow = useCallback(() => {
     if (rowsSaveTimerRef.current !== null) {
       window.clearTimeout(rowsSaveTimerRef.current);
@@ -330,15 +359,18 @@ export default function App() {
 
   // Inline row edits
   const handleRowFieldChange = (rowId: number, field: RowField, value: string) => {
-    setRowDrafts((prev) =>
-      prev.map((row) => {
-        if (row.id !== rowId) return row;
-        return {
-          ...row,
-          [field]: field === 'day' ? value.toUpperCase() : value,
-        };
-      }),
-    );
+    const next = rowDraftsRef.current.map((row) => {
+      if (row.id !== rowId) return row;
+      return {
+        ...row,
+        [field]: field === 'day' ? value.toUpperCase() : value,
+      };
+    });
+    rowDraftsRef.current = next;
+    setRowDrafts(next);
+    if (field === 'day' || field === 'time') {
+      saveRowPreferencesFromRows(next);
+    }
     scheduleRowsSave();
   };
 
@@ -348,16 +380,19 @@ export default function App() {
     const sorted = sortRows(rowDraftsRef.current);
     planillaRepository.persistRows(activePlanilla.planilla.id, sorted, true);
     const { all, newRow } = planillaRepository.addEmptyRow(activePlanilla.planilla.id);
+    const nextRows = [...sorted, newRow];
     setAllPlanillas(all);
-    setRowDrafts([...sorted, newRow]);
+    setRowDrafts(nextRows);
+    saveRowPreferencesFromRows(nextRows);
   };
 
   const handleDeleteRow = (rowId: number) => {
     if (!activePlanilla) return;
-    const remaining = rowDraftsRef.current.filter((r) => r.id !== rowId);
-    setRowDrafts(sortRows(remaining));
+    const remaining = sortRows(rowDraftsRef.current.filter((r) => r.id !== rowId));
+    setRowDrafts(remaining);
     const updated = planillaRepository.deleteRow(activePlanilla.planilla.id, rowId);
     setAllPlanillas(updated);
+    saveRowPreferencesFromRows(remaining);
   };
 
   // Settings actions
@@ -415,9 +450,23 @@ export default function App() {
     preferences.saveHours(updated);
   };
 
+  const handleAfternoonScheduleModeChange = (mode: AfternoonScheduleMode) => {
+    preferences.saveAfternoonScheduleMode(mode);
+    setAfternoonScheduleMode(mode);
+    const resolved = resolveAfternoonDefaultTime(mode);
+    if (mode === 'auto') {
+      showToast(`Horario de tarde automático según mes (hoy: ${resolved} hs)`);
+    } else if (mode === '16:00') {
+      showToast('Horario de tarde por defecto: 16:00 hs (marzo a noviembre)');
+    } else {
+      showToast('Horario de tarde por defecto: 17:30 hs (diciembre a febrero)');
+    }
+  };
+
   const handleResetHours = () => {
     const defaults = preferences.resetHours();
-    setDropdownLists((prev) => ({ ...prev, hours: defaults }));
+    setDropdownLists((prev) => ({ ...prev, hours: defaults.hours }));
+    setAfternoonScheduleMode(defaults.afternoonScheduleMode);
     showToast('Horas comunes restablecidas');
   };
 
@@ -465,6 +514,8 @@ export default function App() {
       commonHours: dropdownLists.hours,
       commonPlaces: dropdownLists.places,
       commonLeaders: dropdownLists.leaders,
+      afternoonScheduleMode,
+      customDefaultRows,
     });
     const ok = downloadBackupFile(json);
     showToast(
@@ -503,6 +554,12 @@ export default function App() {
       fontSize: getExportFontSize(parsed.fontSizeId),
       footerNote: parsed.footerNote,
     });
+    if (parsed.afternoonScheduleMode) {
+      setAfternoonScheduleMode(parsed.afternoonScheduleMode);
+    }
+    if (parsed.customDefaultRows !== undefined) {
+      setCustomDefaultRows(parsed.customDefaultRows);
+    }
     setHeaderGroupDraft(parsed.defaultGroupName);
 
     if (activePlanilla) {
@@ -535,6 +592,8 @@ export default function App() {
       styleId: activePlanilla?.planilla.styleId ?? currentSettings.defaultStyleId,
       showTitleBanner:
         activePlanilla?.planilla.showTitleBanner ?? currentSettings.defaultShowTitleBanner,
+      afternoonTime: resolvedAfternoonTime,
+      templateRows: customDefaultRows,
     });
     setAllPlanillas(all);
     setSelectedPlanillaId(newId);
@@ -568,12 +627,15 @@ export default function App() {
     setShowSettingsDialog(false);
     if (!activePlanilla) return;
     persistHeaderNow();
+    preferences.clearCustomDefaultRows();
+    setCustomDefaultRows(null);
     const { all, restoredRows } = planillaRepository.restoreDefaultRows(
       activePlanilla.planilla.id,
+      resolvedAfternoonTime,
     );
     setAllPlanillas(all);
     setRowDrafts(restoredRows);
-    showToast('Renglones predeterminados restaurados');
+    showToast(`Renglones predeterminados restaurados (tardes ${resolvedAfternoonTime} hs)`);
   };
 
   // Fresh export builder
@@ -835,6 +897,7 @@ export default function App() {
       {showNewSheetDialog && (
         <NewSheetDialog
           defaultGroupName={exportPrefs.defaultGroupName}
+          hasCustomDefaultRows={customDefaultRows !== null && customDefaultRows.length > 0}
           onCreate={handleCreateNewPlanilla}
           onDismiss={() => setShowNewSheetDialog(false)}
         />
@@ -849,6 +912,9 @@ export default function App() {
           }
           exportPrefs={exportPrefs}
           dropdownLists={dropdownLists}
+          afternoonScheduleMode={afternoonScheduleMode}
+          resolvedAfternoonTime={resolvedAfternoonTime}
+          hasCustomDefaultRows={customDefaultRows !== null && customDefaultRows.length > 0}
           canRestoreRows={activePlanilla !== null}
           onGroupChange={handleGroupNameChange}
           onStyleChange={handleStyleChange}
@@ -856,6 +922,7 @@ export default function App() {
           onToggleBoldBorders={handleToggleBoldBorders}
           onFontSizeChange={handleFontSizeChange}
           onFooterNoteChange={handleFooterNoteChange}
+          onAfternoonScheduleModeChange={handleAfternoonScheduleModeChange}
           onAddHour={handleAddHour}
           onRemoveHour={handleRemoveHour}
           onResetHours={handleResetHours}
@@ -872,6 +939,7 @@ export default function App() {
 
       {showRestoreRowsDialog && (
         <RestoreDefaultRowsConfirmDialog
+          activeAfternoonTime={resolvedAfternoonTime}
           onConfirm={handleRestoreDefaultRows}
           onDismiss={() => setShowRestoreRowsDialog(false)}
         />

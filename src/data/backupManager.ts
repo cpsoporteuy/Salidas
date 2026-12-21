@@ -1,4 +1,6 @@
 import {
+  AfternoonScheduleMode,
+  DefaultRowTemplate,
   getExportFontSize,
   getTableStyleById,
   UserSettingsBackup,
@@ -20,6 +22,8 @@ const RECOGNIZED_KEYS = [
   'commonHours',
   'commonPlaces',
   'commonLeaders',
+  'afternoonScheduleMode',
+  'customDefaultRows',
 ] as const;
 
 function readStringList(obj: Record<string, unknown>, key: string): string[] {
@@ -38,6 +42,23 @@ function readStringList(obj: Record<string, unknown>, key: string): string[] {
   return result;
 }
 
+function readDefaultRows(obj: Record<string, unknown>): DefaultRowTemplate[] | null | undefined {
+  if (!Object.prototype.hasOwnProperty.call(obj, 'customDefaultRows')) return undefined;
+  if (obj.customDefaultRows === null) return null;
+  if (!Array.isArray(obj.customDefaultRows)) return undefined;
+  const rows: DefaultRowTemplate[] = [];
+  for (const entry of obj.customDefaultRows) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as { day?: unknown; time?: unknown };
+    const day = typeof item.day === 'string' ? item.day.trim().toUpperCase() : '';
+    const time = typeof item.time === 'string' ? item.time.trim() : '';
+    if (day || time) {
+      rows.push({ day, time });
+    }
+  }
+  return rows.length > 0 ? rows : null;
+}
+
 export function serializeBackup(backup: UserSettingsBackup): string {
   return JSON.stringify(
     {
@@ -52,6 +73,8 @@ export function serializeBackup(backup: UserSettingsBackup): string {
       commonHours: backup.commonHours,
       commonPlaces: backup.commonPlaces,
       commonLeaders: backup.commonLeaders,
+      afternoonScheduleMode: backup.afternoonScheduleMode ?? 'auto',
+      customDefaultRows: backup.customDefaultRows ?? null,
     },
     null,
     2,
@@ -100,6 +123,14 @@ export function parseBackup(jsonText: string): UserSettingsBackup | null {
     const safePlaces = sortAlpha(readStringList(obj, 'commonPlaces'));
     const safeLeaders = sortAlpha(readStringList(obj, 'commonLeaders'));
 
+    const rawMode = obj.afternoonScheduleMode;
+    const afternoonScheduleMode: AfternoonScheduleMode | undefined =
+      rawMode === 'auto' || rawMode === '16:00' || rawMode === '17:30'
+        ? rawMode
+        : undefined;
+
+    const customDefaultRows = readDefaultRows(obj);
+
     return {
       defaultGroupName,
       defaultStyleId: safeStyleId,
@@ -110,6 +141,8 @@ export function parseBackup(jsonText: string): UserSettingsBackup | null {
       commonHours: safeHours,
       commonPlaces: safePlaces,
       commonLeaders: safeLeaders,
+      afternoonScheduleMode,
+      customDefaultRows,
     };
   } catch {
     return null;

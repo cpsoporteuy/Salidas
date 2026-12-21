@@ -187,6 +187,32 @@ export interface ExportPreferencesState {
   footerNote: string;
 }
 
+export type AfternoonScheduleMode = 'auto' | '16:00' | '17:30';
+
+export interface DefaultRowTemplate {
+  day: string;
+  time: string;
+}
+
+/**
+ * Diciembre (11), enero (0) y febrero (1) inclusive -> 17:30.
+ * Marzo (2) a noviembre (10) inclusive -> 16:00.
+ */
+export function isSummerSeason(date: Date = new Date()): boolean {
+  const month = date.getMonth();
+  return month === 11 || month === 0 || month === 1;
+}
+
+export function resolveAfternoonDefaultTime(
+  mode: AfternoonScheduleMode,
+  date: Date = new Date(),
+): '16:00' | '17:30' {
+  if (mode === '16:00' || mode === '17:30') {
+    return mode;
+  }
+  return isSummerSeason(date) ? '17:30' : '16:00';
+}
+
 export interface UserSettingsBackup {
   defaultGroupName: string;
   defaultStyleId: string;
@@ -197,6 +223,8 @@ export interface UserSettingsBackup {
   commonHours: string[];
   commonPlaces: string[];
   commonLeaders: string[];
+  afternoonScheduleMode?: AfternoonScheduleMode;
+  customDefaultRows?: DefaultRowTemplate[] | null;
 }
 
 export const TABLE_HEADERS = ['DIA:', 'HORA:', 'LUGAR:', 'ENCARGADO:', 'TERRITORIO:'] as const;

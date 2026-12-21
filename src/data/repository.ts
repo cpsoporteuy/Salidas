@@ -1,4 +1,9 @@
-import { PlanillaEntity, PlanillaRowEntity, PlanillaWithRows } from '../types/planilla';
+import {
+  DefaultRowTemplate,
+  PlanillaEntity,
+  PlanillaRowEntity,
+  PlanillaWithRows,
+} from '../types/planilla';
 import { sortRows } from '../utils/sorter';
 import { nextWeekLabel } from '../utils/weekLabel';
 import { DEFAULT_GROUP_NAME, DEFAULT_STYLE_ID } from './preferences';
@@ -54,23 +59,30 @@ function writeDb(db: StoredDb): void {
   }
 }
 
-function buildDefaultSeedRows(db: StoredDb, planillaId: number): PlanillaRowEntity[] {
-  // Places, leaders, and territories start empty; days always uppercase; times in 9:00 format
-  const rawSeed: Array<{ day: string; time: string }> = [
+export function buildSeasonalDefaultTemplate(
+  afternoonTime: '16:00' | '17:30',
+): DefaultRowTemplate[] {
+  return [
     { day: 'LUN', time: '19:00' },
-    { day: 'MAR', time: '16:00' },
+    { day: 'MAR', time: afternoonTime },
     { day: 'MIE', time: '9:30' },
     { day: 'MIE', time: '19:00' },
     { day: 'JUE', time: '9:30' },
     { day: 'SAB', time: '9:30' },
-    { day: 'SAB', time: '17:30' },
+    { day: 'SAB', time: afternoonTime },
   ];
+}
 
-  const rows: PlanillaRowEntity[] = rawSeed.map((item, idx) => ({
+function buildRowsFromTemplate(
+  db: StoredDb,
+  planillaId: number,
+  template: DefaultRowTemplate[],
+): PlanillaRowEntity[] {
+  const rows: PlanillaRowEntity[] = template.map((item, idx) => ({
     id: db.nextRowId++,
     planillaId,
     sortOrder: idx,
-    day: item.day,
+    day: item.day.toUpperCase(),
     time: item.time,
     place: '',
     leader: '',
@@ -100,6 +112,8 @@ export const planillaRepository = {
     defaultGroupName: string = DEFAULT_GROUP_NAME,
     defaultStyleId: string = DEFAULT_STYLE_ID,
     defaultShowTitleBanner = true,
+    afternoonTime: '16:00' | '17:30' = '16:00',
+    customDefaultRows: DefaultRowTemplate[] | null = null,
   ): { all: PlanillaWithRows[]; seededId: number | null } {
     const db = readDb();
     let seededId: number | null = null;
@@ -115,7 +129,11 @@ export const planillaRepository = {
         updatedAt: Date.now(),
       };
       db.planillas.push(planilla);
-      const seedRows = buildDefaultSeedRows(db, id);
+      const template =
+        customDefaultRows && customDefaultRows.length > 0
+          ? customDefaultRows
+          : buildSeasonalDefaultTemplate(afternoonTime);
+      const seedRows = buildRowsFromTemplate(db, id, template);
       db.rows.push(...seedRows);
       writeDb(db);
       seededId = id;
@@ -133,6 +151,8 @@ export const planillaRepository = {
     withDefaultDays: boolean;
     styleId?: string;
     showTitleBanner?: boolean;
+    afternoonTime?: '16:00' | '17:30';
+    templateRows?: DefaultRowTemplate[] | null;
   }): { all: PlanillaWithRows[]; newId: number } {
     const db = readDb();
     const newId = db.nextPlanillaId++;
@@ -147,19 +167,12 @@ export const planillaRepository = {
       updatedAt: Date.now(),
     });
     if (params.withDefaultDays) {
-      const days = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'];
-      days.forEach((day, index) => {
-        db.rows.push({
-          id: db.nextRowId++,
-          planillaId: newId,
-          sortOrder: index,
-          day,
-          time: '',
-          place: '',
-          leader: '',
-          territory: '',
-        });
-      });
+      const template =
+        params.templateRows && params.templateRows.length > 0
+          ? params.templateRows
+          : buildSeasonalDefaultTemplate(params.afternoonTime ?? '16:00');
+      const seeded = buildRowsFromTemplate(db, newId, template);
+      db.rows.push(...seeded);
     }
     writeDb(db);
     return { all: hydrateAll(db), newId };
@@ -267,13 +280,20 @@ export const planillaRepository = {
     return hydrateAll(db);
   },
 
-  restoreDefaultRows(planillaId: number): {
+  restoreDefaultRows(
+    planillaId: number,
+    afternoonTime: '16:00' | '17:30' = '16:00',
+  ): {
     all: PlanillaWithRows[];
     restoredRows: PlanillaRowEntity[];
   } {
     const db = readDb();
     db.rows = db.rows.filter((r) => r.planillaId !== planillaId);
-    const restoredRows = buildDefaultSeedRows(db, planillaId);
+    const restoredRows = buildRowsFromTemplate(
+      db,
+      planillaId,
+      buildSeasonalDefaultTemplate(afternoonTime),
+    );
     db.rows.push(...restoredRows);
     const pIdx = db.planillas.findIndex((p) => p.id === planillaId);
     if (pIdx !== -1) {

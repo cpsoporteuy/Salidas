@@ -9,11 +9,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AfternoonScheduleMode,
   DropdownListsState,
   EXPORT_FONT_SIZES,
   ExportFontSizeOption,
   ExportPreferencesState,
   PLANILLA_TABLE_STYLES,
+  resolveAfternoonDefaultTime,
   TableStyleConfig,
 } from '../types/planilla';
 
@@ -25,6 +27,9 @@ interface SettingsDialogProps {
   showTitleBanner: boolean;
   exportPrefs: ExportPreferencesState;
   dropdownLists: DropdownListsState;
+  afternoonScheduleMode: AfternoonScheduleMode;
+  resolvedAfternoonTime: '16:00' | '17:30';
+  hasCustomDefaultRows: boolean;
   canRestoreRows: boolean;
   onGroupChange: (value: string) => void;
   onStyleChange: (style: TableStyleConfig) => void;
@@ -32,6 +37,7 @@ interface SettingsDialogProps {
   onToggleBoldBorders: (bold: boolean) => void;
   onFontSizeChange: (fontSize: ExportFontSizeOption) => void;
   onFooterNoteChange: (note: string) => void;
+  onAfternoonScheduleModeChange: (mode: AfternoonScheduleMode) => void;
   onAddHour: (hour: string) => void;
   onRemoveHour: (hour: string) => void;
   onResetHours: () => void;
@@ -51,6 +57,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   showTitleBanner,
   exportPrefs,
   dropdownLists,
+  afternoonScheduleMode,
+  resolvedAfternoonTime,
+  hasCustomDefaultRows,
   canRestoreRows,
   onGroupChange,
   onStyleChange,
@@ -58,6 +67,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onToggleBoldBorders,
   onFontSizeChange,
   onFooterNoteChange,
+  onAfternoonScheduleModeChange,
   onAddHour,
   onRemoveHour,
   onResetHours,
@@ -323,6 +333,69 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
 
             <p className="text-xs text-[var(--color-ink-muted)]">{tabMeta.subtitle}</p>
 
+            {activeListTab === 'hours' && (
+              <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border-hairline)] bg-[var(--color-surface-low)] p-3">
+                <span className="font-display text-xs font-bold text-[var(--color-ink)]">
+                  Horario de tarde por defecto
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  {(
+                    [
+                      {
+                        mode: 'auto' as const,
+                        title: 'Automático según mes',
+                        desc: `16:00 (mar–nov) · 17:30 (dic–feb) · Hoy: ${resolveAfternoonDefaultTime('auto')} hs`,
+                      },
+                      {
+                        mode: '16:00' as const,
+                        title: '16:00 hs',
+                        desc: 'Predeterminado de marzo a noviembre',
+                      },
+                      {
+                        mode: '17:30' as const,
+                        title: '17:30 hs',
+                        desc: 'Predeterminado de diciembre a febrero inclusive',
+                      },
+                    ]
+                  ).map((opt) => {
+                    const checked = afternoonScheduleMode === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => onAfternoonScheduleModeChange(opt.mode)}
+                        className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition cursor-pointer ${
+                          checked
+                            ? 'border-[var(--color-primary)] bg-[var(--color-primary-container)]/50'
+                            : 'border-[var(--color-border-hairline)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-subtle)]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border transition ${
+                            checked
+                              ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                              : 'border-[var(--color-border)] bg-transparent'
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-semibold text-[var(--color-ink)]">
+                            {opt.title}
+                          </span>
+                          <span className="block text-[11px] text-[var(--color-ink-muted)]">
+                            {opt.desc}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleAddItem} className="flex gap-2">
               <input
                 type="text"
@@ -349,22 +422,33 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                 </p>
               ) : (
                 <div className="flex flex-col divide-y divide-[var(--color-border-hairline)]">
-                  {tabMeta.items.map((item) => (
-                    <div
-                      key={item}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5"
-                    >
-                      <span className="truncate text-sm text-[var(--color-ink)]">{item}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item)}
-                        aria-label={`Eliminar ${item}`}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--color-ink-muted)] transition hover:bg-[var(--color-danger-container)] hover:text-[var(--color-danger)] cursor-pointer"
+                  {tabMeta.items.map((item) => {
+                    const isDefaultAfternoon =
+                      activeListTab === 'hours' && item.trim() === resolvedAfternoonTime;
+                    return (
+                      <div
+                        key={item}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm text-[var(--color-ink)]">{item}</span>
+                          {isDefaultAfternoon && (
+                            <span className="shrink-0 rounded-md bg-[var(--color-primary-container)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--color-on-primary-container)]">
+                              Por defecto
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item)}
+                          aria-label={`Eliminar ${item}`}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--color-ink-muted)] transition hover:bg-[var(--color-danger-container)] hover:text-[var(--color-danger)] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -435,8 +519,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
                   Restaurar opciones
                 </h3>
                 <p className="text-xs text-[var(--color-ink-muted)]">
-                  Recupera los renglones base en la planilla actual (lugares, encargados y
-                  territorios vacíos).
+                  {hasCustomDefaultRows
+                    ? `Tenés tus propios días y renglones guardados como preferencia. Al restaurar, se volverán a cargar los horarios base (tardes a las ${resolvedAfternoonTime} hs, con lugares, encargados y territorios vacíos).`
+                    : `Recupera los renglones base en la planilla actual (tardes a las ${resolvedAfternoonTime} hs, con lugares, encargados y territorios vacíos).`}
                 </p>
                 <button
                   type="button"

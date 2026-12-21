@@ -4,12 +4,14 @@ import { nextWeekLabel } from '../utils/weekLabel';
 
 interface NewSheetDialogProps {
   defaultGroupName: string;
+  hasCustomDefaultRows: boolean;
   onCreate: (groupName: string, weekLabel: string, withDefaultDays: boolean) => void;
   onDismiss: () => void;
 }
 
 export const NewSheetDialog: React.FC<NewSheetDialogProps> = ({
   defaultGroupName,
+  hasCustomDefaultRows,
   onCreate,
   onDismiss,
 }) => {
@@ -80,7 +82,11 @@ export const NewSheetDialog: React.FC<NewSheetDialogProps> = ({
                 onChange={() => setWithDefaultDays(true)}
                 className="h-4 w-4 accent-[var(--color-primary)]"
               />
-              <span>Cargar días de la semana</span>
+              <span>
+                {hasCustomDefaultRows
+                  ? 'Cargar mis días y horarios guardados'
+                  : 'Cargar días y horarios predeterminados'}
+              </span>
             </label>
             <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[var(--color-ink)]">
               <input
@@ -116,11 +122,13 @@ export const NewSheetDialog: React.FC<NewSheetDialogProps> = ({
 };
 
 interface RestoreDefaultRowsDialogProps {
+  activeAfternoonTime: '16:00' | '17:30';
   onConfirm: () => void;
   onDismiss: () => void;
 }
 
 export const RestoreDefaultRowsConfirmDialog: React.FC<RestoreDefaultRowsDialogProps> = ({
+  activeAfternoonTime,
   onConfirm,
   onDismiss,
 }) => {
@@ -137,8 +145,9 @@ export const RestoreDefaultRowsConfirmDialog: React.FC<RestoreDefaultRowsDialogP
           ¿Restaurar renglones predeterminados?
         </h3>
         <p className="mt-2.5 text-sm leading-relaxed text-[var(--color-ink-muted)]">
-          Se reemplazarán los renglones actuales de esta planilla por los horarios predeterminados
-          de la semana (con lugares, encargados y territorios vacíos).
+          Se restablecerán tus preferencias de días y renglones y se reemplazarán por los horarios
+          predeterminados (con tardes a las {activeAfternoonTime} hs y lugares, encargados y
+          territorios vacíos).
         </p>
         <div className="mt-6 flex items-center justify-end gap-2">
           <button

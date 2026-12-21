@@ -1,4 +1,6 @@
 import {
+  AfternoonScheduleMode,
+  DefaultRowTemplate,
   EXPORT_FONT_SIZES,
   ExportFontSizeId,
   PLANILLA_TABLE_STYLES,
@@ -32,6 +34,8 @@ export interface StoredSettings {
   boldBorders: boolean;
   fontSizeId: ExportFontSizeId;
   footerNote: string;
+  afternoonScheduleMode: AfternoonScheduleMode;
+  customDefaultRows: DefaultRowTemplate[] | null;
 }
 
 const DEFAULT_SETTINGS: StoredSettings = {
@@ -44,7 +48,28 @@ const DEFAULT_SETTINGS: StoredSettings = {
   boldBorders: false,
   fontSizeId: 'normal',
   footerNote: '',
+  afternoonScheduleMode: 'auto',
+  customDefaultRows: null,
 };
+
+function isValidAfternoonMode(value: unknown): value is AfternoonScheduleMode {
+  return value === 'auto' || value === '16:00' || value === '17:30';
+}
+
+function sanitizeDefaultRows(raw: unknown): DefaultRowTemplate[] | null {
+  if (!Array.isArray(raw)) return null;
+  const cleaned: DefaultRowTemplate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { day?: unknown; time?: unknown };
+    const day = typeof obj.day === 'string' ? obj.day.trim().toUpperCase() : '';
+    const time = typeof obj.time === 'string' ? obj.time.trim() : '';
+    if (day || time) {
+      cleaned.push({ day, time });
+    }
+  }
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 function dedupeClean(items: string[]): string[] {
   const seen = new Set<string>();
@@ -91,6 +116,10 @@ function readAll(): StoredSettings {
       boldBorders: typeof parsed.boldBorders === 'boolean' ? parsed.boldBorders : false,
       fontSizeId: validFont,
       footerNote: typeof parsed.footerNote === 'string' ? parsed.footerNote : '',
+      afternoonScheduleMode: isValidAfternoonMode(parsed.afternoonScheduleMode)
+        ? parsed.afternoonScheduleMode
+        : 'auto',
+      customDefaultRows: sanitizeDefaultRows(parsed.customDefaultRows),
     };
   } catch {
     return { ...DEFAULT_SETTINGS, commonHours: [...DEFAULT_HOURS] };
@@ -113,10 +142,24 @@ export const preferences = {
     const cur = readAll();
     writeAll({ ...cur, commonHours: dedupeClean(hours) });
   },
-  resetHours(): string[] {
+  resetHours(): { hours: string[]; afternoonScheduleMode: AfternoonScheduleMode } {
     const cur = readAll();
-    writeAll({ ...cur, commonHours: [...DEFAULT_HOURS] });
-    return [...DEFAULT_HOURS];
+    writeAll({ ...cur, commonHours: [...DEFAULT_HOURS], afternoonScheduleMode: 'auto' });
+    return { hours: [...DEFAULT_HOURS], afternoonScheduleMode: 'auto' };
+  },
+  saveAfternoonScheduleMode(mode: AfternoonScheduleMode): void {
+    const cur = readAll();
+    writeAll({ ...cur, afternoonScheduleMode: mode });
+  },
+  saveCustomDefaultRows(rows: DefaultRowTemplate[]): DefaultRowTemplate[] | null {
+    const sanitized = sanitizeDefaultRows(rows);
+    const cur = readAll();
+    writeAll({ ...cur, customDefaultRows: sanitized });
+    return sanitized;
+  },
+  clearCustomDefaultRows(): void {
+    const cur = readAll();
+    writeAll({ ...cur, customDefaultRows: null });
   },
   savePlaces(places: string[]): void {
     const cur = readAll();
@@ -160,7 +203,10 @@ export const preferences = {
     commonHours: string[];
     commonPlaces: string[];
     commonLeaders: string[];
+    afternoonScheduleMode?: AfternoonScheduleMode;
+    customDefaultRows?: DefaultRowTemplate[] | null;
   }): void {
+    const cur = readAll();
     writeAll({
       defaultGroupName: next.defaultGroupName,
       defaultStyleId: next.defaultStyleId,
@@ -171,6 +217,13 @@ export const preferences = {
       commonHours: dedupeClean(next.commonHours),
       commonPlaces: dedupeClean(next.commonPlaces),
       commonLeaders: dedupeClean(next.commonLeaders),
+      afternoonScheduleMode: isValidAfternoonMode(next.afternoonScheduleMode)
+        ? next.afternoonScheduleMode
+        : cur.afternoonScheduleMode,
+      customDefaultRows:
+        next.customDefaultRows === undefined
+          ? cur.customDefaultRows
+          : sanitizeDefaultRows(next.customDefaultRows),
     });
   },
 };
