@@ -5,14 +5,18 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const base = process.env.VITE_BASE_PATH ?? '/';
+
 export default defineConfig(() => {
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
+        base,
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -23,7 +27,7 @@ export default defineConfig(() => {
           'fonts/plus_jakarta_sans.ttf',
         ],
         manifest: {
-          id: '/',
+          id: base,
           name: 'Salidas',
           short_name: 'Salidas',
           description:
@@ -33,23 +37,23 @@ export default defineConfig(() => {
           background_color: '#F3F6FA',
           display: 'standalone',
           orientation: 'any',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${base}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${base}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${base}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
