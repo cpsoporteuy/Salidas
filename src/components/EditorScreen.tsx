@@ -28,6 +28,7 @@ interface EditorScreenProps {
   onWeekChange: (value: string) => void;
   onApplyNextWeek: () => void;
   onRowFieldChange: (rowId: number, field: RowField, value: string) => void;
+  onToggleRowEnabled: (rowId: number) => void;
   onSortRows: () => void;
   onAddRow: () => void;
   onDeleteRow: (rowId: number) => void;
@@ -250,6 +251,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   onWeekChange,
   onApplyNextWeek,
   onRowFieldChange,
+  onToggleRowEnabled,
   onSortRows,
   onAddRow,
   onDeleteRow,
@@ -279,7 +281,12 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   }
 
   const style = getTableStyleById(planillaWithRows.planilla.styleId);
-  const countText = rows.length === 1 ? '1 renglón' : `${rows.length} renglones`;
+  const disabledCount = rows.filter((r) => r.enabled === false).length;
+  const countBase = rows.length === 1 ? '1 renglón' : `${rows.length} renglones`;
+  const countText =
+    disabledCount > 0
+      ? `${countBase} (${disabledCount} ${disabledCount === 1 ? 'apagado' : 'apagados'})`
+      : countBase;
 
   const handleRowBlur = (e: React.FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -349,9 +356,13 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
 
         {/* Original-Format Editable Spreadsheet Grid */}
         <div className="overflow-x-auto rounded-sm pb-1">
-          <div className="min-w-[564px] w-full">
+          <div className="min-w-[596px] w-full">
             {/* Table Header Row */}
             <div className="flex w-full items-stretch">
+              <div
+                title="Activar o apagar renglones temporalmente"
+                className="flex w-8 shrink-0 items-center justify-center pr-1 text-[10px] font-bold uppercase text-[var(--color-ink-muted)]"
+              />
               <div
                 className="flex flex-1 items-stretch border-l border-t"
                 style={{ borderColor: style.borderColor }}
@@ -383,6 +394,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             {/* Data Rows */}
             {rows.length === 0 ? (
               <div className="flex w-full items-stretch">
+                <div className="w-8 shrink-0" />
                 <div
                   style={{
                     backgroundColor: style.rowEvenBgColor,
@@ -398,14 +410,37 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             ) : (
               rows.map((row, index) => {
                 const rowBg = index % 2 === 0 ? style.rowEvenBgColor : style.rowOddBgColor;
+                const isEnabled = row.enabled !== false;
                 return (
                   <div
                     key={row.id}
                     onBlur={handleRowBlur}
                     className="flex w-full items-stretch"
                   >
+                    {/* Enable / Disable row tick */}
+                    <div className="flex w-8 shrink-0 items-center justify-center pr-1">
+                      <input
+                        type="checkbox"
+                        checked={isEnabled}
+                        onChange={() => onToggleRowEnabled(row.id)}
+                        title={
+                          isEnabled
+                            ? 'Apagar renglón temporalmente (no sale en la imagen)'
+                            : 'Volver a mostrar este renglón en la imagen'
+                        }
+                        aria-label={
+                          isEnabled
+                            ? `Apagar renglón ${index + 1}`
+                            : `Activar renglón ${index + 1}`
+                        }
+                        className="h-4 w-4 cursor-pointer rounded accent-[var(--color-primary)]"
+                      />
+                    </div>
+
                     <div
-                      className="flex min-h-[46px] flex-1 items-stretch border-l"
+                      className={`flex min-h-[46px] flex-1 items-stretch border-l transition-opacity ${
+                        isEnabled ? '' : 'opacity-45 line-through'
+                      }`}
                       style={{ borderColor: style.borderColor }}
                     >
                       {/* DIA */}

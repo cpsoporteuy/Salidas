@@ -160,7 +160,7 @@ export async function renderPlanillaImage(
   await ensureFontsLoaded();
 
   const { planilla } = planillaWithRows;
-  const rows = sortRows(planillaWithRows.rows);
+  const rows = sortRows(planillaWithRows.rows).filter((row) => row.enabled !== false);
   const style = getTableStyleById(planilla.styleId);
   const scale = options.fontSize.multiplier;
   const borderWidthPx = options.boldBorders ? 4.6 : 2.8;

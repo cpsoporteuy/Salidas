@@ -14,6 +14,7 @@ import {
 import { EditorScreen } from './components/EditorScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
+  DeleteRowConfirmDialog,
   DeleteSheetConfirmDialog,
   NewSheetDialog,
   RestoreDefaultRowsConfirmDialog,
@@ -145,6 +146,7 @@ export default function App() {
   const [showRestoreRowsDialog, setShowRestoreRowsDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [sheetPendingDeletion, setSheetPendingDeletion] = useState<PlanillaWithRows | null>(null);
+  const [rowPendingDeletion, setRowPendingDeletion] = useState<PlanillaRowEntity | null>(null);
   const [shareDraftPayload, setShareDraftPayload] = useState<SharedPlanillaPayload | null>(null);
   const [incomingSharedPlanilla, setIncomingSharedPlanilla] =
     useState<SharedPlanillaPayload | null>(null);
@@ -409,13 +411,37 @@ export default function App() {
     saveRowPreferencesFromRows(nextRows);
   };
 
-  const handleDeleteRow = (rowId: number) => {
-    if (!activePlanilla) return;
+  const handleToggleRowEnabled = (rowId: number) => {
+    const next = rowDraftsRef.current.map((row) =>
+      row.id === rowId ? { ...row, enabled: row.enabled === false } : row,
+    );
+    rowDraftsRef.current = next;
+    setRowDrafts(next);
+    const cur = activePlanillaRef.current?.planilla;
+    if (cur) {
+      const result = planillaRepository.persistRows(cur.id, next, false);
+      setAllPlanillas(result.all);
+    }
+  };
+
+  const handleRequestDeleteRow = (rowId: number) => {
+    const found = rowDraftsRef.current.find((r) => r.id === rowId);
+    if (found) {
+      setRowPendingDeletion(found);
+    }
+  };
+
+  const handleConfirmDeleteRow = () => {
+    if (!activePlanilla || !rowPendingDeletion) return;
+    const rowId = rowPendingDeletion.id;
+    setRowPendingDeletion(null);
     const remaining = sortRows(rowDraftsRef.current.filter((r) => r.id !== rowId));
+    rowDraftsRef.current = remaining;
     setRowDrafts(remaining);
     const updated = planillaRepository.deleteRow(activePlanilla.planilla.id, rowId);
     setAllPlanillas(updated);
     saveRowPreferencesFromRows(remaining);
+    showToast('Renglón eliminado');
   };
 
   // Settings actions
@@ -765,6 +791,7 @@ export default function App() {
         place: row.place,
         leader: row.leader,
         territory: row.territory,
+        enabled: row.enabled !== false,
       })),
     });
   };
@@ -904,9 +931,10 @@ export default function App() {
                   onWeekChange={handleWeekLabelChange}
                   onApplyNextWeek={handleApplyNextWeek}
                   onRowFieldChange={handleRowFieldChange}
+                  onToggleRowEnabled={handleToggleRowEnabled}
                   onSortRows={sortAndPersistNow}
                   onAddRow={handleAddRow}
-                  onDeleteRow={handleDeleteRow}
+                  onDeleteRow={handleRequestDeleteRow}
                   onOpenSettings={() => setShowSettingsDialog(true)}
                   onCreateNewSheet={() => setShowNewSheetDialog(true)}
                 />
@@ -943,9 +971,10 @@ export default function App() {
                   onWeekChange={handleWeekLabelChange}
                   onApplyNextWeek={handleApplyNextWeek}
                   onRowFieldChange={handleRowFieldChange}
+                  onToggleRowEnabled={handleToggleRowEnabled}
                   onSortRows={sortAndPersistNow}
                   onAddRow={handleAddRow}
-                  onDeleteRow={handleDeleteRow}
+                  onDeleteRow={handleRequestDeleteRow}
                   onOpenSettings={() => setShowSettingsDialog(true)}
                   onCreateNewSheet={() => setShowNewSheetDialog(true)}
                 />
@@ -1051,6 +1080,14 @@ export default function App() {
           target={sheetPendingDeletion}
           onConfirm={handleConfirmDeletePlanilla}
           onDismiss={() => setSheetPendingDeletion(null)}
+        />
+      )}
+
+      {rowPendingDeletion && (
+        <DeleteRowConfirmDialog
+          row={rowPendingDeletion}
+          onConfirm={handleConfirmDeleteRow}
+          onDismiss={() => setRowPendingDeletion(null)}
         />
       )}
 

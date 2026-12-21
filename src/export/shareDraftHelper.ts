@@ -10,6 +10,7 @@ export interface SharedPlanillaRow {
   place: string;
   leader: string;
   territory: string;
+  enabled?: boolean;
 }
 
 export interface SharedPlanillaPayload {
@@ -39,7 +40,7 @@ interface CompactSharedPlanillaV1 {
   bb: 0 | 1;
   fs: ExportFontSizeId;
   fn: string;
-  r: [string, string, string, string, string][];
+  r: ([string, string, string, string, string] | [string, string, string, string, string, 0 | 1])[];
 }
 
 interface SharedPlanillaFileV1 {
@@ -91,6 +92,7 @@ function normalizePayload(raw: unknown): SharedPlanillaPayload | null {
       place: clampText(r.place, MAX_FIELD_LEN),
       leader: clampText(r.leader, MAX_FIELD_LEN),
       territory: clampText(r.territory, MAX_FIELD_LEN),
+      enabled: r.enabled !== false,
     };
   });
 
@@ -149,13 +151,11 @@ export function encodeSharedPlanilla(payload: SharedPlanillaPayload): string {
     bb: payload.design.boldBorders ? 1 : 0,
     fs: normalizeFontSizeId(payload.design.fontSizeId),
     fn: payload.design.footerNote,
-    r: payload.rows.slice(0, MAX_ROWS).map((row) => [
-      row.day.toUpperCase(),
-      row.time,
-      row.place,
-      row.leader,
-      row.territory,
-    ]),
+    r: payload.rows.slice(0, MAX_ROWS).map((row) =>
+      row.enabled === false
+        ? [row.day.toUpperCase(), row.time, row.place, row.leader, row.territory, 0]
+        : [row.day.toUpperCase(), row.time, row.place, row.leader, row.territory],
+    ),
   };
 
   const json = JSON.stringify(compact);
@@ -185,6 +185,7 @@ export function decodeSharedPlanilla(encoded: string): SharedPlanillaPayload | n
         place: clampText(entry[2], MAX_FIELD_LEN),
         leader: clampText(entry[3], MAX_FIELD_LEN),
         territory: clampText(entry[4], MAX_FIELD_LEN),
+        enabled: entry[5] !== 0,
       };
     });
 

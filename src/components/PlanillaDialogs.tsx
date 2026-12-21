@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlanillaWithRows } from '../types/planilla';
+import { PlanillaRowEntity, PlanillaWithRows } from '../types/planilla';
 import { nextWeekLabel } from '../utils/weekLabel';
 
 interface NewSheetDialogProps {
@@ -200,6 +200,65 @@ export const DeleteSheetConfirmDialog: React.FC<DeleteSheetConfirmDialogProps> =
         </h3>
         <p className="mt-2.5 text-sm leading-relaxed text-[var(--color-ink-muted)]">
           Se eliminará “{label}” junto con todos sus renglones.
+        </p>
+        <div className="mt-6 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="rounded-xl px-4 py-2 text-sm font-semibold text-[var(--color-ink-muted)] transition hover:bg-[var(--color-surface-subtle)] cursor-pointer font-display"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="rounded-xl bg-[var(--color-danger)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 cursor-pointer font-display"
+          >
+            Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface DeleteRowConfirmDialogProps {
+  row: PlanillaRowEntity;
+  onConfirm: () => void;
+  onDismiss: () => void;
+}
+
+export const DeleteRowConfirmDialog: React.FC<DeleteRowConfirmDialogProps> = ({
+  row,
+  onConfirm,
+  onDismiss,
+}) => {
+  const details = [row.day.trim().toUpperCase(), row.time.trim(), row.place.trim(), row.leader.trim()]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      onClick={onDismiss}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-row-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl border border-[var(--color-border-hairline)] bg-[var(--color-surface)] p-6 shadow-2xl"
+      >
+        <h3
+          id="delete-row-title"
+          className="font-display text-lg font-bold text-[var(--color-ink)]"
+        >
+          ¿Eliminar renglón?
+        </h3>
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--color-ink-muted)]">
+          {details
+            ? `Se eliminará el renglón “${details}”. Si solo querés ocultarlo por ahora, podés destildar el casillero a la izquierda.`
+            : 'Se eliminará este renglón de la planilla. Si solo querés ocultarlo por ahora, podés destildar el casillero a la izquierda.'}
         </p>
         <div className="mt-6 flex items-center justify-end gap-2">
           <button

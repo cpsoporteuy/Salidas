@@ -88,6 +88,7 @@ function buildRowsFromTemplate(
     place: '',
     leader: '',
     territory: '',
+    enabled: true,
   }));
 
   return sortRows(rows).map((row, idx) => ({ ...row, sortOrder: idx }));
@@ -234,6 +235,7 @@ export const planillaRepository = {
       place: '',
       leader: '',
       territory: '',
+      enabled: true,
     };
     db.rows.push(newRow);
     const pIdx = db.planillas.findIndex((p) => p.id === planillaId);
@@ -328,6 +330,7 @@ export const planillaRepository = {
       place: row.place,
       leader: row.leader,
       territory: row.territory,
+      enabled: row.enabled !== false,
     }));
     const sorted = sortRows(rawRows).map((row, idx) => ({ ...row, sortOrder: idx }));
     db.rows.push(...sorted);

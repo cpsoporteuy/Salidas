@@ -17,6 +17,7 @@ export interface PlanillaRowEntity {
   place: string;
   leader: string;
   territory: string;
+  enabled?: boolean;
 }
 
 export interface PlanillaWithRows {
