@@ -65,10 +65,16 @@ const DropdownTextCell: React.FC<DropdownCellProps> = ({
   onOpenSettings,
 }) => {
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; minWidth: number }>({
+  const [menuPos, setMenuPos] = useState<{
+    top: number;
+    left: number;
+    minWidth: number;
+    maxHeight: number;
+  }>({
     top: 0,
     left: 0,
     minWidth: 160,
+    maxHeight: 320,
   });
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -77,22 +83,36 @@ const DropdownTextCell: React.FC<DropdownCellProps> = ({
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const estimatedHeight = Math.min(240, Math.max(56, options.length * 38 + 12));
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const top = spaceBelow < estimatedHeight && rect.top > estimatedHeight
-      ? rect.top - estimatedHeight - 4
-      : rect.bottom + 2;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const desiredHeight = Math.min(340, Math.max(56, options.length * 40 + 12));
+    const openAbove = spaceBelow < Math.min(desiredHeight, 220) && spaceAbove > spaceBelow;
+    const availableHeight = openAbove ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(120, Math.min(340, availableHeight));
+    const renderedHeight = Math.min(desiredHeight, maxHeight);
+    const top = openAbove
+      ? Math.max(8, rect.top - renderedHeight - 4)
+      : Math.max(8, rect.bottom + 2);
     const minWidth = Math.max(150, rect.width);
     const left = Math.min(
       Math.max(8, rect.left),
       Math.max(8, window.innerWidth - minWidth - 8),
     );
-    setMenuPos({ top, left, minWidth });
+    setMenuPos({ top, left, minWidth, maxHeight });
   };
 
   useEffect(() => {
     if (!open) return;
     updateMenuPosition();
+
+    // Bring the currently selected option into view inside the dropdown
+    const frame = window.requestAnimationFrame(() => {
+      const selectedBtn = menuRef.current?.querySelector('[aria-selected="true"]');
+      if (selectedBtn instanceof HTMLElement) {
+        selectedBtn.scrollIntoView({ block: 'nearest' });
+      }
+    });
+
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (
@@ -104,18 +124,26 @@ const DropdownTextCell: React.FC<DropdownCellProps> = ({
         setOpen(false);
       }
     };
-    const handleScrollOrResize = () => setOpen(false);
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (menuRef.current && target && menuRef.current.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleResize = () => setOpen(false);
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
     document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('resize', handleScrollOrResize);
-    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, true);
     document.addEventListener('keydown', handleKey);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('resize', handleScrollOrResize);
-      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll, true);
       document.removeEventListener('keydown', handleKey);
     };
   }, [open, options.length]);
@@ -164,8 +192,10 @@ const DropdownTextCell: React.FC<DropdownCellProps> = ({
               left: menuPos.left,
               minWidth: menuPos.minWidth,
               maxWidth: 'calc(100vw - 16px)',
+              maxHeight: menuPos.maxHeight,
+              WebkitOverflowScrolling: 'touch',
             }}
-            className="z-50 max-h-60 overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-1 shadow-xl"
+            className="z-50 overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] py-1 shadow-xl"
           >
             {options.length === 0 ? (
               <button
@@ -275,8 +305,8 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             onChange={(e) => onGroupChange(e.target.value)}
             placeholder="Ej: GRUPO 2:"
             aria-label="Grupo"
-            style={{ color: style.bannerTextColor }}
-            className="w-[32%] min-w-0 bg-transparent text-sm font-bold uppercase tracking-wide outline-none placeholder:opacity-60"
+            style={{ color: style.bannerTextColor, WebkitTextStroke: '0.4px currentColor' }}
+            className="w-[34%] min-w-0 bg-transparent font-display text-[15px] font-extrabold uppercase tracking-wide outline-none placeholder:opacity-60"
           />
           <input
             type="text"

@@ -17,10 +17,11 @@ const OUTER_MARGIN_PX = 44;
 const BANNER_BOTTOM_GAP_PX = 34;
 const FOOTER_TOP_GAP_PX = 24;
 const CELL_HORIZONTAL_PAD_PX = 18;
+const HEADER_HORIZONTAL_PAD_PX = 14;
 const CELL_VERTICAL_PAD_PX = 20;
 const MIN_HEADER_HEIGHT_PX = 86;
 const MIN_ROW_HEIGHT_PX = 88;
-const COLUMN_WEIGHTS = [0.088, 0.102, 0.34, 0.285, 0.185] as const;
+const COLUMN_WEIGHTS = [0.095, 0.118, 0.317, 0.27, 0.2] as const;
 
 interface WrappedText {
   lines: string[];
@@ -105,6 +106,7 @@ function drawWrappedText(
   color: string,
   x: number,
   topY: number,
+  extraBoldStrokePx = 0,
 ): void {
   if (wrapped.lines.length === 0) return;
   ctx.font = font;
@@ -112,8 +114,17 @@ function drawWrappedText(
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
+  if (extraBoldStrokePx > 0) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = extraBoldStrokePx;
+    ctx.lineJoin = 'round';
+  }
+
   wrapped.lines.forEach((line, idx) => {
     const centerY = topY + idx * wrapped.lineHeight + wrapped.lineHeight / 2;
+    if (extraBoldStrokePx > 0) {
+      ctx.strokeText(line, x, centerY);
+    }
     ctx.fillText(line, x, centerY);
   });
 }
@@ -127,6 +138,7 @@ function ensureFontsLoaded(): Promise<void> {
   if (!fontsPromise) {
     fontsPromise = Promise.allSettled([
       document.fonts.load('700 46px "Plus Jakarta Sans"'),
+      document.fonts.load('800 46px "Plus Jakarta Sans"'),
       document.fonts.load('400 38px "Inter"'),
       document.fonts.load('700 38px "Inter"'),
     ]).then(() => undefined);
@@ -154,12 +166,14 @@ export async function renderPlanillaImage(
   const borderWidthPx = options.boldBorders ? 4.6 : 2.8;
 
   const bannerSize = 46 * scale;
-  const headerSize = 36 * scale;
+  const groupBannerSize = 48 * scale;
+  const groupExtraBoldStroke = Math.max(1.5, groupBannerSize * 0.036);
+  const targetHeaderSize = 36 * scale;
   const bodySize = 38 * scale;
   const footerSize = 32 * scale;
 
+  const groupBannerFont = `800 ${groupBannerSize}px "Plus Jakarta Sans", Inter, sans-serif`;
   const bannerFont = `700 ${bannerSize}px "Plus Jakarta Sans", Inter, sans-serif`;
-  const headerFont = `700 ${headerSize}px "Plus Jakarta Sans", Inter, sans-serif`;
   const dayFont = `700 ${bodySize}px "Inter", system-ui, sans-serif`;
   const bodyFont = `400 ${bodySize}px "Inter", system-ui, sans-serif`;
   const footerFont = `400 ${footerSize}px "Inter", system-ui, sans-serif`;
@@ -175,6 +189,19 @@ export async function renderPlanillaImage(
     throw new Error('No se pudo inicializar el contexto de imagen.');
   }
 
+  // Fit header font uniformly so every column title stays cleanly on 1 line (even at "Grande")
+  let effectiveHeaderSize = targetHeaderSize;
+  while (effectiveHeaderSize > 20) {
+    ctx.font = `700 ${effectiveHeaderSize}px "Plus Jakarta Sans", Inter, sans-serif`;
+    const allFit = TABLE_HEADERS.every((label, idx) => {
+      const avail = Math.max(40, colWidths[idx] - HEADER_HORIZONTAL_PAD_PX * 2);
+      return ctx.measureText(label).width <= avail;
+    });
+    if (allFit) break;
+    effectiveHeaderSize -= 1;
+  }
+  const headerFont = `700 ${effectiveHeaderSize}px "Plus Jakarta Sans", Inter, sans-serif`;
+
   // Measure title banner
   const groupText = planilla.groupName.trim();
   const weekText = planilla.weekLabel.trim();
@@ -184,12 +211,12 @@ export async function renderPlanillaImage(
   const bannerInnerW = Math.max(100, contentWidth - bannerPaddingH * 2);
 
   const groupMaxW = weekText
-    ? Math.max(180, Math.floor(bannerInnerW * 0.34))
+    ? Math.max(180, Math.floor(bannerInnerW * 0.36))
     : bannerInnerW;
   const groupLayout = groupText
-    ? wrapText(ctx, groupText, bannerFont, bannerSize, groupMaxW)
+    ? wrapText(ctx, groupText, groupBannerFont, groupBannerSize, groupMaxW - groupExtraBoldStroke)
     : null;
-  const measuredGroupWidth = groupLayout ? groupLayout.maxLineWidth : 0;
+  const measuredGroupWidth = groupLayout ? groupLayout.maxLineWidth + groupExtraBoldStroke : 0;
   const bannerGapBetween = groupText && weekText ? 36 : 0;
   const weekMaxW = Math.max(180, Math.floor(bannerInnerW - measuredGroupWidth - bannerGapBetween));
   const weekLayout = weekText
@@ -203,10 +230,18 @@ export async function renderPlanillaImage(
       )
     : 0;
 
-  // Measure header row
+  // Measure header row (guaranteed single line per title)
   const headerLayouts = TABLE_HEADERS.map((label, idx) => {
-    const maxW = Math.max(40, colWidths[idx] - CELL_HORIZONTAL_PAD_PX * 2);
-    return wrapText(ctx, label, headerFont, headerSize, maxW);
+    const maxW = Math.max(40, colWidths[idx] - HEADER_HORIZONTAL_PAD_PX * 2);
+    ctx.font = headerFont;
+    const width = ctx.measureText(label).width;
+    const lineHeight = effectiveHeaderSize * 1.18 + 2;
+    return {
+      lines: [label],
+      lineHeight,
+      height: lineHeight,
+      maxLineWidth: Math.min(width, maxW),
+    };
   });
   const headerHeight = Math.max(
     MIN_HEADER_HEIGHT_PX,
@@ -264,7 +299,15 @@ export async function renderPlanillaImage(
     ctx.fillRect(leftX, cursorY, contentWidth, bannerHeight);
     if (groupLayout) {
       const gy = cursorY + (bannerHeight - groupLayout.height) / 2;
-      drawWrappedText(ctx, groupLayout, bannerFont, style.bannerTextColor, leftX + bannerPaddingH, gy);
+      drawWrappedText(
+        ctx,
+        groupLayout,
+        groupBannerFont,
+        style.bannerTextColor,
+        leftX + bannerPaddingH,
+        gy,
+        groupExtraBoldStroke,
+      );
     }
     if (weekLayout) {
       const wx =
@@ -288,7 +331,7 @@ export async function renderPlanillaImage(
       layout,
       headerFont,
       style.headerTextColor,
-      colX + CELL_HORIZONTAL_PAD_PX,
+      colX + HEADER_HORIZONTAL_PAD_PX,
       ty,
     );
     colX += colWidths[idx];
