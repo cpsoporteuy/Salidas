@@ -1,0 +1,6 @@
+{
+  "name": "Salidas",
+  "description": "Organizá, editá y compartí tu planilla semanal de salidas como imagen lista para WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

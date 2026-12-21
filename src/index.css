@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --color-primary: #235586;
+  --color-primary-hover: #1b436a;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #d5e5f6;
+  --color-on-primary-container: #0a2a48;
+
+  --color-secondary: #4b6278;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #dce6f0;
+  --color-on-secondary-container: #172b3d;
+
+  --color-share-green: #1b8755;
+  --color-share-green-hover: #156e45;
+  --color-on-share-green: #ffffff;
+  --color-share-green-container: #d4f2e2;
+  --color-on-share-green-container: #083922;
+
+  --color-canvas: #f3f6fa;
+  --color-surface: #ffffff;
+  --color-surface-low: #f8fafc;
+  --color-surface-subtle: #edf2f7;
+  --color-surface-high: #e3eaf2;
+
+  --color-ink: #131b24;
+  --color-ink-muted: #4e5d6c;
+  --color-border: #cdd6e0;
+  --color-border-hairline: #e0e7ef;
+
+  --color-danger: #ba1a1a;
+  --color-danger-hover: #991616;
+  --color-danger-container: #ffdad6;
+  --color-on-danger-container: #410002;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: #9ac5f0;
+    --color-primary-hover: #b4d5f5;
+    --color-on-primary: #072e52;
+    --color-primary-container: #184169;
+    --color-on-primary-container: #d5e5f6;
+
+    --color-secondary: #b3c8de;
+    --color-on-secondary: #1e3245;
+    --color-secondary-container: #344a5f;
+    --color-on-secondary-container: #dce6f0;
+
+    --color-share-green: #6bd9a2;
+    --color-share-green-hover: #8be2b6;
+    --color-on-share-green: #00391f;
+    --color-share-green-container: #0f5233;
+    --color-on-share-green-container: #d4f2e2;
+
+    --color-canvas: #0f141a;
+    --color-surface: #161d26;
+    --color-surface-low: #161d26;
+    --color-surface-subtle: #1e2732;
+    --color-surface-high: #273240;
+
+    --color-ink: #e6ecf3;
+    --color-ink-muted: #9aaabb;
+    --color-border: #394756;
+    --color-border-hairline: #26313e;
+
+    --color-danger: #ffb4ab;
+    --color-danger-hover: #ffcbc4;
+    --color-danger-container: #690005;
+    --color-on-danger-container: #ffdad6;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  }
+}
+
+/* Smooth subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: 999px;
+}
