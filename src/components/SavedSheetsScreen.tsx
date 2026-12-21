@@ -1,5 +1,5 @@
-import React from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Copy, Plus, Trash2, Upload } from 'lucide-react';
 import { getTableStyleById, PlanillaWithRows } from '../types/planilla';
 import { formatUpdatedAt } from '../utils/weekLabel';
 
@@ -10,6 +10,7 @@ interface SavedSheetsScreenProps {
   onDuplicatePlanilla: (target: PlanillaWithRows) => void;
   onDeletePlanilla: (target: PlanillaWithRows) => void;
   onCreateNewSheet: () => void;
+  onImportPlanillaFile: (file: File) => void;
 }
 
 export const SavedSheetsScreen: React.FC<SavedSheetsScreenProps> = ({
@@ -19,17 +20,45 @@ export const SavedSheetsScreen: React.FC<SavedSheetsScreenProps> = ({
   onDuplicatePlanilla,
   onDeletePlanilla,
   onCreateNewSheet,
+  onImportPlanillaFile,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) {
+      onImportPlanillaFile(file);
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto px-4 pb-24 pt-3">
       <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3">
-        <div>
-          <h2 className="font-display text-xl font-bold text-[var(--color-ink)]">
-            Planillas guardadas
-          </h2>
-          <p className="text-sm text-[var(--color-ink-muted)]">
-            Tocá una planilla para abrirla y editarla
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-[var(--color-ink)]">
+              Planillas guardadas
+            </h2>
+            <p className="text-sm text-[var(--color-ink-muted)]">
+              Tocá una planilla para abrirla y editarla
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-display text-xs font-semibold text-[var(--color-ink)] transition hover:bg-[var(--color-surface-subtle)] cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Importar</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleFileChange}
+            className="hidden"
+          />
         </div>
 
         {allPlanillas.length === 0 ? (

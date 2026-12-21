@@ -4,6 +4,7 @@ import {
   PlanillaRowEntity,
   PlanillaWithRows,
 } from '../types/planilla';
+import { SharedPlanillaPayload } from '../export/shareDraftHelper';
 import { sortRows } from '../utils/sorter';
 import { nextWeekLabel } from '../utils/weekLabel';
 import { DEFAULT_GROUP_NAME, DEFAULT_STYLE_ID } from './preferences';
@@ -301,5 +302,36 @@ export const planillaRepository = {
     }
     writeDb(db);
     return { all: hydrateAll(db), restoredRows };
+  },
+
+  importPlanilla(payload: SharedPlanillaPayload): {
+    all: PlanillaWithRows[];
+    newId: number;
+  } {
+    const db = readDb();
+    const newId = db.nextPlanillaId++;
+    db.planillas.push({
+      id: newId,
+      groupName: payload.planilla.groupName,
+      weekLabel: payload.planilla.weekLabel,
+      styleId: payload.planilla.styleId,
+      showTitleBanner: payload.planilla.showTitleBanner,
+      uppercaseDays: payload.planilla.uppercaseDays,
+      updatedAt: Date.now(),
+    });
+    const rawRows: PlanillaRowEntity[] = payload.rows.map((row, idx) => ({
+      id: db.nextRowId++,
+      planillaId: newId,
+      sortOrder: idx,
+      day: row.day.toUpperCase(),
+      time: row.time,
+      place: row.place,
+      leader: row.leader,
+      territory: row.territory,
+    }));
+    const sorted = sortRows(rawRows).map((row, idx) => ({ ...row, sortOrder: idx }));
+    db.rows.push(...sorted);
+    writeDb(db);
+    return { all: hydrateAll(db), newId };
   },
 };

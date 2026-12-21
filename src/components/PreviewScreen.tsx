@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Download,
+  FileSpreadsheet,
   Loader2,
   Minus,
   Plus,
@@ -19,6 +20,7 @@ interface PreviewScreenProps {
   shareMessage: string;
   onShareMessageChange: (value: string) => void;
   onShareWhatsApp: () => void;
+  onShareDraft: () => void;
   onShareOther: () => void;
   onSaveGallery: () => void;
 }
@@ -36,6 +38,7 @@ export const PreviewScreen: React.FC<PreviewScreenProps> = ({
   shareMessage,
   onShareMessageChange,
   onShareWhatsApp,
+  onShareDraft,
   onShareOther,
   onSaveGallery,
 }) => {
@@ -308,7 +311,7 @@ export const PreviewScreen: React.FC<PreviewScreenProps> = ({
         </button>
 
         {/* Secondary Export Actions */}
-        <div className="flex shrink-0 gap-2.5 pb-1">
+        <div className="flex shrink-0 gap-2.5">
           <button
             type="button"
             disabled={isExporting || !previewImageUrl}
@@ -328,6 +331,17 @@ export const PreviewScreen: React.FC<PreviewScreenProps> = ({
             <span className="truncate">Otros</span>
           </button>
         </div>
+
+        {/* Editable Draft Share Button (Data + Design via WhatsApp or Email) */}
+        <button
+          type="button"
+          disabled={isExporting}
+          onClick={onShareDraft}
+          className="mb-1 flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--color-primary)]/35 bg-[var(--color-primary-container)] px-4 font-display text-sm font-bold text-[var(--color-on-primary-container)] transition hover:opacity-92 disabled:opacity-50 cursor-pointer"
+        >
+          <FileSpreadsheet className="h-4 w-4 shrink-0" />
+          <span className="truncate">Compartir borrador editable</span>
+        </button>
       </div>
     </div>
   );

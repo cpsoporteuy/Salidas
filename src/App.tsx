@@ -23,6 +23,10 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { SavedSheetsScreen } from './components/SavedSheetsScreen';
 import { SettingsDialog } from './components/SettingsDialog';
 import {
+  ImportSharedPlanillaDialog,
+  ShareDraftDialog,
+} from './components/ShareDraftDialogs';
+import {
   downloadBackupFile,
   parseBackup,
   readBackupFile,
@@ -31,6 +35,13 @@ import {
 import { preferences } from './data/preferences';
 import { planillaRepository } from './data/repository';
 import { RenderedPlanillaImage, renderPlanillaImage } from './export/planillaImageRenderer';
+import {
+  clearSharedPlanillaFromUrl,
+  extractSharedPlanillaFromUrl,
+  parseSharedPlanillaFile,
+  readSharedPlanillaFile,
+  SharedPlanillaPayload,
+} from './export/shareDraftHelper';
 import { downloadPngBlob, sharePngImage } from './export/shareHelper';
 import {
   AfternoonScheduleMode,
@@ -134,6 +145,9 @@ export default function App() {
   const [showRestoreRowsDialog, setShowRestoreRowsDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [sheetPendingDeletion, setSheetPendingDeletion] = useState<PlanillaWithRows | null>(null);
+  const [shareDraftPayload, setShareDraftPayload] = useState<SharedPlanillaPayload | null>(null);
+  const [incomingSharedPlanilla, setIncomingSharedPlanilla] =
+    useState<SharedPlanillaPayload | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -163,6 +177,15 @@ export default function App() {
       setToastMessage(null);
       toastTimerRef.current = null;
     }, 3200);
+  }, []);
+
+  // Detect shared planilla payload in URL hash/query when opening a shared link
+  useEffect(() => {
+    const incoming = extractSharedPlanillaFromUrl();
+    if (incoming) {
+      setIncomingSharedPlanilla(incoming);
+      clearSharedPlanillaFromUrl();
+    }
   }, []);
 
   // Sync drafts whenever active planilla switches
@@ -531,6 +554,12 @@ export default function App() {
       showToast('El archivo no es una configuración válida de Salidas.');
       return;
     }
+    const maybePlanilla = parseSharedPlanillaFile(raw);
+    if (maybePlanilla) {
+      setShowSettingsDialog(false);
+      setIncomingSharedPlanilla(maybePlanilla);
+      return;
+    }
     const parsed = parseBackup(raw);
     if (!parsed) {
       showToast('El archivo no es una configuración válida de Salidas.');
@@ -712,6 +741,75 @@ export default function App() {
     }
   };
 
+  const handleOpenShareDraft = () => {
+    if (!activePlanilla) return;
+    sortAndPersistNow();
+    const sorted = sortRows(rowDraftsRef.current);
+    setShareDraftPayload({
+      version: 1,
+      planilla: {
+        groupName: headerGroupRef.current,
+        weekLabel: headerWeekRef.current,
+        styleId: activePlanilla.planilla.styleId,
+        showTitleBanner: activePlanilla.planilla.showTitleBanner,
+        uppercaseDays: activePlanilla.planilla.uppercaseDays,
+      },
+      design: {
+        boldBorders: exportPrefs.boldBorders,
+        fontSizeId: exportPrefs.fontSize.id,
+        footerNote: exportPrefs.footerNote,
+      },
+      rows: sorted.map((row) => ({
+        day: row.day.toUpperCase(),
+        time: row.time,
+        place: row.place,
+        leader: row.leader,
+        territory: row.territory,
+      })),
+    });
+  };
+
+  const handleImportPlanillaFile = async (file: File) => {
+    const raw = await readSharedPlanillaFile(file);
+    if (!raw) {
+      showToast('No se pudo leer el archivo seleccionado.');
+      return;
+    }
+    const parsed = parseSharedPlanillaFile(raw);
+    if (!parsed) {
+      showToast('El archivo no es una planilla editable válida de Salidas.');
+      return;
+    }
+    setIncomingSharedPlanilla(parsed);
+  };
+
+  const handleConfirmImportSharedPlanilla = () => {
+    if (!incomingSharedPlanilla) return;
+    const payload = incomingSharedPlanilla;
+    setIncomingSharedPlanilla(null);
+    sortAndPersistNow();
+
+    // Persist exact design settings so preview/export matches sender's design
+    preferences.saveDefaultStyleId(payload.planilla.styleId);
+    preferences.saveDefaultShowBanner(payload.planilla.showTitleBanner);
+    preferences.saveBoldBorders(payload.design.boldBorders);
+    preferences.saveFontSizeId(payload.design.fontSizeId);
+    preferences.saveFooterNote(payload.design.footerNote);
+
+    setExportPrefs((prev) => ({
+      ...prev,
+      boldBorders: payload.design.boldBorders,
+      fontSize: getExportFontSize(payload.design.fontSizeId),
+      footerNote: payload.design.footerNote,
+    }));
+
+    const { all, newId } = planillaRepository.importPlanilla(payload);
+    setAllPlanillas(all);
+    setSelectedPlanillaId(newId);
+    setCurrentTab('editor');
+    showToast('Planilla cargada con su contenido y diseño');
+  };
+
   const topTitle =
     currentTab === 'saved'
       ? 'Planillas guardadas'
@@ -789,6 +887,7 @@ export default function App() {
             onDuplicatePlanilla={handleDuplicatePlanilla}
             onDeletePlanilla={setSheetPendingDeletion}
             onCreateNewSheet={() => setShowNewSheetDialog(true)}
+            onImportPlanillaFile={handleImportPlanillaFile}
           />
         ) : (
           <>
@@ -824,6 +923,7 @@ export default function App() {
                     setShareMessageDraft(val);
                   }}
                   onShareWhatsApp={handleShareImage}
+                  onShareDraft={handleOpenShareDraft}
                   onShareOther={handleShareImage}
                   onSaveGallery={handleSaveGallery}
                 />
@@ -861,6 +961,7 @@ export default function App() {
                     setShareMessageDraft(val);
                   }}
                   onShareWhatsApp={handleShareImage}
+                  onShareDraft={handleOpenShareDraft}
                   onShareOther={handleShareImage}
                   onSaveGallery={handleSaveGallery}
                 />
@@ -950,6 +1051,22 @@ export default function App() {
           target={sheetPendingDeletion}
           onConfirm={handleConfirmDeletePlanilla}
           onDismiss={() => setSheetPendingDeletion(null)}
+        />
+      )}
+
+      {shareDraftPayload && (
+        <ShareDraftDialog
+          payload={shareDraftPayload}
+          onNotify={showToast}
+          onDismiss={() => setShareDraftPayload(null)}
+        />
+      )}
+
+      {incomingSharedPlanilla && (
+        <ImportSharedPlanillaDialog
+          payload={incomingSharedPlanilla}
+          onConfirm={handleConfirmImportSharedPlanilla}
+          onDismiss={() => setIncomingSharedPlanilla(null)}
         />
       )}
 
